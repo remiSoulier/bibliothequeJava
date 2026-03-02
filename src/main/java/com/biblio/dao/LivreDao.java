@@ -61,4 +61,20 @@ public class LivreDao {
             e.printStackTrace();
         }
     }
+
+    public boolean delete(int id) {
+        String sql = "DELETE FROM livre WHERE id = ?";
+        try (Connection conn = DataSource.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setInt(1, id);
+            int rows = stmt.executeUpdate();
+            return rows > 0;
+
+        } catch (SQLException e) {
+            // Erreur typique : livre référencé dans un emprunt
+            return false;
+        }
+    }
+
 }

@@ -1,11 +1,14 @@
 package com.biblio.ui;
 
+import com.biblio.model.Client;
 import com.biblio.model.Emprunt;
+import com.biblio.model.Livre;
 import com.biblio.service.BibliothequeService;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.List;
 
 public class ListeEmpruntsPanel extends JPanel {
 
@@ -15,49 +18,86 @@ public class ListeEmpruntsPanel extends JPanel {
     public ListeEmpruntsPanel() {
         setLayout(new BorderLayout());
 
-        String[] colonnes = {"ID", "Livre ID", "Emprunteur", "Date emprunt", "Retour prévu", "Retour effectif"};
-        DefaultTableModel model = new DefaultTableModel(colonnes, 0);
+        // --------- Colonnes (ID emprunt caché + affichage) ---------
+        String[] colonnes = {
+                "ID",          // ID emprunt (caché)
+                "Livre",
+                "Client",
+                "Date emprunt",
+                "Retour prévu",
+                "Retour effectif"
+        };
 
+        DefaultTableModel model = new DefaultTableModel(colonnes, 0);
+        table = new JTable(model);
+        table.setDefaultRenderer(Object.class, new RetardRenderer());
+
+
+        List<Livre> livres = service.getLivres();
+        List<Client> clients = service.getClients();
+
+        // --------- Remplir la table ---------
         for (Emprunt e : service.getEmprunts()) {
+
+            Livre livre = livres.stream()
+                    .filter(l -> l.getId() == e.getLivreId())
+                    .findFirst().orElse(null);
+            String titreLivre = (livre != null)
+                    ? livre.getTitre()
+                    : "Livre #" + e.getLivreId();
+
+            Client client = clients.stream()
+                    .filter(c -> c.getId() == e.getClientId())
+                    .findFirst().orElse(null);
+            String nomClient = (client != null)
+                    ? client.getNom() + " " + client.getPrenom()
+                    : "Client #" + e.getClientId();
+
             model.addRow(new Object[]{
-                    e.getId(),
-                    e.getLivreId(),
-                    e.getEmprunteur(),
+                    e.getId(),                                   // ID caché
+                    titreLivre,
+                    nomClient,
                     e.getDateEmprunt(),
                     e.getDateRetourPrevue(),
-                    e.getDateRetourEffective() != null ? e.getDateRetourEffective() : "-"
+                    e.getDateRetourEffective() != null ?
+                            e.getDateRetourEffective() : "En cours"
             });
         }
 
-        table = new JTable(model);
+        // --------- Masquer la colonne ID ---------
+        table.getColumnModel().getColumn(0).setMinWidth(0);
+        table.getColumnModel().getColumn(0).setMaxWidth(0);
+        table.getColumnModel().getColumn(0).setPreferredWidth(0);
 
-        JButton retourBtn = new JButton("Retour du livre");
-        retourBtn.addActionListener(e -> {
+        // --------- BOUTON RETOUR ---------
+        JButton retourBtn = new JButton("Enregistrer le retour");
+
+        retourBtn.addActionListener(ev -> {
+
             int row = table.getSelectedRow();
 
             if (row == -1) {
-                JOptionPane.showMessageDialog(this,
-                        "Veuillez sélectionner un emprunt.",
-                        "Erreur",
-                        JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Sélectionnez un emprunt.");
                 return;
             }
 
-            Object dateRetourEff = table.getValueAt(row, 5);
-            if (dateRetourEff != null && !"-".equals(dateRetourEff.toString())) {
-                JOptionPane.showMessageDialog(this,
-                        "Ce livre a déjà été retourné.",
-                        "Erreur",
-                        JOptionPane.ERROR_MESSAGE);
+            Object retour = table.getValueAt(row, 5);
+            if (!"En cours".equals(retour.toString())) {
+                JOptionPane.showMessageDialog(this, "Ce livre est déjà retourné.");
                 return;
             }
 
+            // --------- Récupération de l’ID caché ---------
             int idEmprunt = (int) table.getValueAt(row, 0);
+
+            // --------- Enregistrer le retour ---------
             service.retourEmprunt(idEmprunt);
+
+            // --------- Mise à jour ligne ---------
+            table.setValueAt(java.time.LocalDate.now(), row, 5);
 
             JOptionPane.showMessageDialog(this, "Retour enregistré !");
         });
-
 
         add(new JScrollPane(table), BorderLayout.CENTER);
         add(retourBtn, BorderLayout.SOUTH);
